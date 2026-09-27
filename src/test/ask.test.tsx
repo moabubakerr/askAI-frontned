@@ -1,7 +1,14 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import * as client from '../api/client';
+import type { SourceAnswer } from '../api/types';
 import { renderApp } from './render';
+
+/** Each house answers on its own time, so wait until both have. */
+async function bothPanels(): Promise<HTMLElement[]> {
+  await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
+  return screen.getAllByRole('article');
+}
 
 /** The picker is a menu now: open it, then choose. */
 async function pick(user: ReturnType<typeof renderApp>['user'], option: string | RegExp) {
@@ -22,9 +29,8 @@ afterEach(() => vi.restoreAllMocks());
 describe('asking two houses', () => {
   it('renders two panels and never merges them', async () => {
     await askBoth('What was GDP growth in 2024?');
-    const panels = await screen.findAllByRole('article');
+    const panels = await bothPanels();
 
-    expect(panels).toHaveLength(2);
     expect(panels[0]).toHaveAttribute('data-source', 'scai');
     expect(panels[1]).toHaveAttribute('data-source', 'oxford');
 
@@ -34,7 +40,7 @@ describe('asking two houses', () => {
 
   it('names each house on its own panel', async () => {
     await askBoth('What was GDP growth in 2024?');
-    const panels = await screen.findAllByRole('article');
+    const panels = await bothPanels();
 
     expect(within(panels[0] as HTMLElement).getByText('SCEAI Indicators')).toBeInTheDocument();
     expect(within(panels[1] as HTMLElement).getByText('Oxford Economics')).toBeInTheDocument();
@@ -42,7 +48,7 @@ describe('asking two houses', () => {
 
   it('renders Oxford tables rather than pipe soup', async () => {
     await askBoth('What was GDP growth in 2024?');
-    const panels = await screen.findAllByRole('article');
+    const panels = await bothPanels();
 
     const table = within(panels[1] as HTMLElement).getByRole('table');
     expect(within(table).getByRole('cell', { name: '2.4' })).toBeInTheDocument();
@@ -50,9 +56,8 @@ describe('asking two houses', () => {
 
   it('keeps the half that worked when the other fails', async () => {
     await askBoth('What was GDP growth in 1990?');
-    const panels = await screen.findAllByRole('article');
+    const panels = await bothPanels();
 
-    expect(panels).toHaveLength(2);
     expect(panels[1]).toHaveAttribute('data-ok', 'false');
     expect(
       within(panels[1] as HTMLElement).getByText(/No series matching that request/),
@@ -61,22 +66,46 @@ describe('asking two houses', () => {
     expect(panels[0]).toHaveAttribute('data-ok', 'true');
   });
 
-  it('rates each house separately', async () => {
+  it('rates SCAI and never Oxford', async () => {
     const spy = vi.spyOn(client, 'sendFeedback');
     const user = await askBoth('What was GDP growth in 2024?');
-    const panels = await screen.findAllByRole('article');
+    const panels = await bothPanels();
+
+    // Oxford's answer carries no rating control at all.
+    expect(within(panels[1] as HTMLElement).queryByRole('radio')).toBeNull();
 
     await user.click(
-      within(panels[1] as HTMLElement).getByRole('radio', { name: 'Rate 4 out of 5' }),
-    );
-    await within(panels[1] as HTMLElement).findByText(/your rating was recorded/i);
-
-    // The Oxford id, not the response's top-level one.
-    expect(spy.mock.calls[0]?.[0]?.message_id).toMatch(/^ox_/);
-    // The SCAI panel is still unrated.
-    expect(
       within(panels[0] as HTMLElement).getByRole('radio', { name: 'Rate 4 out of 5' }),
-    ).toBeInTheDocument();
+    );
+    await within(panels[0] as HTMLElement).findByText(/your rating was recorded/i);
+
+    // SCAI's own id, not an Oxford one.
+    expect(spy.mock.calls[0]?.[0]?.message_id).not.toMatch(/^ox_/);
+  });
+
+  it('shows SCAI while Oxford is still answering', async () => {
+    const scai: SourceAnswer = {
+      source: 'scai',
+      ok: true,
+      answer: 'Real GDP grew 2.1% in 2024.',
+      error: null,
+      message_id: 'm1',
+    };
+    // Oxford never answers here: only SCAI's panel can have filled in.
+    vi.spyOn(client, 'askStream').mockImplementation((_req, handlers) => {
+      handlers?.onPanel?.(scai);
+      return new Promise(() => {});
+    });
+
+    await askBoth('What was GDP growth in 2024?');
+
+    const answered = await screen.findByRole('article');
+    expect(answered).toHaveAttribute('data-source', 'scai');
+    expect(within(answered).getByText(/2\.1%/)).toBeInTheDocument();
+    expect(document.querySelector('[data-source="oxford"]')).toHaveAttribute(
+      'data-pending',
+      'true',
+    );
   });
 });
 
@@ -97,7 +126,7 @@ describe('sending a question outside', () => {
   });
 
   it('stops offering Oxford when the deployment cannot reach it', async () => {
-    vi.spyOn(client, 'ask').mockRejectedValue(
+    vi.spyOn(client, 'askStream').mockRejectedValue(
       new client.SourceUnavailable('Oxford Economics is not configured on this deployment.'),
     );
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import {
-  ask as askApi,
+  askStream as askStreamApi,
   SourceUnavailable,
   chatStream as chatStreamApi,
   endSession as endSessionApi,
@@ -78,7 +78,12 @@ export interface Turn {
    * reader trusts.
    */
   feedback: Record<string, FeedbackState>;
-  /** The two-house answer, when the reader asked more than SCAI. */
+  /**
+   * The two-house answer, when the reader asked more than SCAI.
+   *
+   * Filled a half at a time while loading: a house that has not answered yet
+   * is null here until its event arrives.
+   */
   ask: AskResponse | null;
   /**
    * Who was asked. Held on the turn rather than read from the picker, so
@@ -172,11 +177,32 @@ function useConversationStore(): ConversationStore {
     (index: number, question: string) => {
       const request: ChatRequest = { message: question, session_id: sessionId.current };
 
-      // `/ask` has no streaming, so the SCAI-only path stays on `/chat`: it is
-      // the common case, and the stages and the released text are worth
-      // keeping wherever they are available.
+      // The SCAI-only path stays on `/chat`: it is the common case, and its
+      // answer carries the facts, chart and read-it-for-me view that a panel
+      // does not.
       if (source !== 'scai') {
-        askApi({ ...request, source }).then(
+        // Each half is put on the turn as its event lands, so SCAI's answer is
+        // read while Oxford is still working.
+        let partial: AskResponse = { source, scai: null, oxford: null };
+
+        askStreamApi(
+          { ...request, source },
+          {
+            onStage: (stage) => patchTurn(index, { stage }),
+            onText: (streamedText) => patchTurn(index, { streamedText }),
+            onPanel: (panel) => {
+              partial =
+                panel.source === 'oxford' ? { ...partial, oxford: panel } : { ...partial, scai: panel };
+              // SCAI's draft and caption are done with once its panel exists.
+              patchTurn(
+                index,
+                panel.source === 'scai'
+                  ? { ask: partial, stage: null, streamedText: '' }
+                  : { ask: partial },
+              );
+            },
+          },
+        ).then(
           (response) =>
             patchTurn(index, {
               ask: response,
@@ -283,6 +309,7 @@ function useConversationStore(): ConversationStore {
         timedOut: false,
         stage: null,
         streamedText: '',
+        ask: null,
         lang,
       });
       send(turn.index, turn.question);

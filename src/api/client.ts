@@ -28,9 +28,13 @@ import type {
   StreamStage,
   FeedbackRequest,
   FeedbackResponse,
+  House,
   ReadResponse,
   SessionState,
+  Source,
+  SourceAnswer,
 } from './types';
+import { housesAsked } from './types';
 
 const USE_FIXTURES = import.meta.env.VITE_USE_FIXTURES === 'true';
 
@@ -160,7 +164,7 @@ export async function chatStream(
  * Without it the service answers with the JSON body exactly as before, so
  * falling back is a matter of dropping one header.
  */
-export function streamInit(req: ChatRequest, signal?: AbortSignal): RequestInit {
+export function streamInit(req: ChatRequest | AskRequest, signal?: AbortSignal): RequestInit {
   return {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
@@ -185,13 +189,38 @@ export async function readEventStream(
    */
   onText?: (text: string) => void,
 ): Promise<ChatResponse> {
+  const progress = progressOf(onStage, onText);
+  let answer = null as ChatResponse | null;
+
+  await readFrames(res, (frame) => {
+    progress(frame);
+    if (frame.event === 'answer') answer = frame.data as unknown as ChatResponse;
+  });
+
+  // Ended having said nothing: a failure, not an empty success.
+  if (!answer) throw new ChatError('stream ended without an answer');
+
+  // `answer` is authoritative. Where it differs from what the deltas built —
+  // and after a `replace` it will — this is the text that is correct.
+  return answer;
+}
+
+interface Frame {
+  event: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Every frame of a stream, in order, until it closes. An `error` frame is
+ * thrown rather than handed on: a stream commits to 200 before the work
+ * starts, so this is the only way a failure can arrive.
+ */
+async function readFrames(res: Response, onFrame: (frame: Frame) => void): Promise<void> {
   if (!res.body) throw new ChatError('no stream');
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let answer: ChatResponse | null = null;
-  let streamed = '';
 
   for (;;) {
     const { done, value } = await reader.read();
@@ -203,55 +232,61 @@ export async function readEventStream(
     // until the rest of it arrives.
     let split = buffer.indexOf(FRAME_END);
     while (split !== -1) {
-      const frame = buffer.slice(0, split);
+      const frame = parseFrame(buffer.slice(0, split));
       buffer = buffer.slice(split + FRAME_END.length);
 
-      const parsed = parseFrame(frame);
-      if (parsed) {
-        if (parsed.event === 'error') {
+      if (frame) {
+        if (frame.event === 'error') {
           throw new ChatError(
-            typeof parsed.data['message'] === 'string'
-              ? (parsed.data['message'] as string)
+            typeof frame.data['message'] === 'string'
+              ? (frame.data['message'] as string)
               : 'stream failed',
           );
         }
-        if (parsed.event === 'answer') answer = parsed.data as unknown as ChatResponse;
-        if (parsed.event === 'stage') onStage(parsed.data as StreamStage);
-
-        // Fragments are released at complete paragraph, bullet or sentence
-        // boundaries and never mid-`**`, so the accumulated string is always
-        // valid Markdown and can be re-rendered as it stands.
-        if (parsed.event === 'delta' && typeof parsed.data['text'] === 'string') {
-          streamed += parsed.data['text'] as string;
-          onText?.(streamed);
-        }
-
-        // The answer failed verification after streaming began: everything
-        // drawn so far is wrong, and the correct text is in the `answer` event
-        // behind this one. Rare, and the case that matters.
-        if (parsed.event === 'replace') {
-          streamed = '';
-          onText?.('');
-        }
+        onFrame(frame);
       }
 
       split = buffer.indexOf(FRAME_END);
     }
   }
+}
 
-  // Ended having said nothing: a failure, not an empty success.
-  if (!answer) throw new ChatError('stream ended without an answer');
+/**
+ * The `stage`, `delta` and `replace` events, which `/chat` and SCAI's half of
+ * `/ask` send identically.
+ */
+function progressOf(
+  onStage?: (stage: StreamStage) => void,
+  onText?: (text: string) => void,
+): (frame: Frame) => void {
+  let streamed = '';
 
-  // `answer` is authoritative. Where it differs from what the deltas built —
-  // and after a `replace` it will — this is the text that is correct.
-  return answer;
+  return (frame) => {
+    if (frame.event === 'stage') onStage?.(frame.data as StreamStage);
+
+    // Fragments are released at complete paragraph, bullet or sentence
+    // boundaries and never mid-`**`, so the accumulated string is always
+    // valid Markdown and can be re-rendered as it stands.
+    if (frame.event === 'delta' && typeof frame.data['text'] === 'string') {
+      streamed += frame.data['text'] as string;
+      onText?.(streamed);
+    }
+
+    // The answer failed verification after streaming began: everything drawn
+    // so far is wrong, and the correct text is in the `answer` event behind
+    // this one. Rare, and the case that matters.
+    if (frame.event === 'replace') {
+      streamed = '';
+      onText?.('');
+    }
+  };
 }
 
 /** A blank line ends a frame. */
 const FRAME_END = '\n\n';
 
 /** One SSE frame: `event:` and `data:` lines, with a trailing CR tolerated. */
-function parseFrame(frame: string): { event: string; data: Record<string, unknown> } | null {
+function parseFrame(frame: string): Frame | null {
   let event = 'message';
   const data: string[] = [];
 
@@ -311,15 +346,12 @@ export async function chat(req: ChatRequest): Promise<ChatResponse> {
 }
 
 /**
- * Ask one house, or both.
+ * Ask one house, or both, in one reply.
  *
- * No streaming and no progress events, unlike `/chat`. Oxford takes about 20
- * seconds cold and the server's own ceiling is 120, so the wait here is long
- * enough that the UI carries it with per-panel skeletons rather than a spinner.
- *
- * Both halves arrive together, so neither can be shown early. A half that
- * failed comes back as `ok: false` inside a 200 — never a reason to discard
- * the half that worked.
+ * Both halves arrive together, so neither can be shown early — `askStream` is
+ * what the UI uses. This is the same request without the `Accept` header, kept
+ * as the fallback. A half that failed comes back as `ok: false` inside a 200 —
+ * never a reason to discard the half that worked.
  */
 export async function ask(req: AskRequest): Promise<AskResponse> {
   if (USE_FIXTURES) {
@@ -340,16 +372,7 @@ export async function ask(req: AskRequest): Promise<AskResponse> {
       signal: controller.signal,
     });
 
-    if (res.status === 503 || res.status === 502) {
-      // `detail.message` is written for a reader, so it is shown as written.
-      const body = (await res.json().catch(() => null)) as
-        | { detail?: { message?: string } }
-        | null;
-      const message = body?.detail?.message ?? `${res.status} ${res.statusText}`;
-      throw res.status === 503 ? new SourceUnavailable(message) : new ChatError(message, 502);
-    }
-
-    if (!res.ok) throw new ChatError(`${res.status} ${res.statusText}`, res.status);
+    if (!res.ok) throw await askFailure(res);
     return (await res.json()) as AskResponse;
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') {
@@ -359,6 +382,142 @@ export async function ask(req: AskRequest): Promise<AskResponse> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export interface AskStreamHandlers {
+  /** SCAI's stages, exactly as `/chat` sends them. */
+  onStage?: (stage: StreamStage) => void;
+  /** SCAI's answer so far, exactly as `/chat` releases it. */
+  onText?: (text: string) => void;
+  /** One house's answer, as soon as that house has finished. */
+  onPanel?: (panel: SourceAnswer) => void;
+}
+
+/**
+ * `/ask`, with each house shown as soon as it has answered.
+ *
+ * Oxford takes about 20 seconds cold and SCAI a few, so waiting for both would
+ * hold SCAI's answer back for no reason. The same URL opts into the stream
+ * with the same `Accept` header as `/chat`: SCAI's progress arrives as
+ * `stage`, `delta` and `replace`, then an `scai` and an `oxford` event carry
+ * each half as it lands, then `answer` carries the whole body.
+ *
+ * A refusal to ask at all — Oxford not configured here — is still a status
+ * code, because it is decided before the stream starts.
+ */
+export async function askStream(
+  req: AskRequest,
+  handlers: AskStreamHandlers = {},
+): Promise<AskResponse> {
+  if (USE_FIXTURES) return askStreamFixture(req, handlers);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ASK_TIMEOUT_MS);
+
+  try {
+    const res = await fetch('/api/ask', streamInit(req, controller.signal));
+    if (!res.ok) throw await askFailure(res);
+    return await readAskStream(res, req.source, handlers);
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') {
+      throw new ChatError('timeout');
+    }
+    throw cause;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Read `/ask`'s frames until the whole body arrives.
+ *
+ * `answer` is authoritative, as on `/chat`. If the stream closes without it
+ * but a house had already answered, that answer is kept rather than taken off
+ * the screen: the missing half is marked as failed, and the panel says so in
+ * its own words. Only a stream that delivered nothing is a failure.
+ */
+export async function readAskStream(
+  res: Response,
+  source: Source,
+  handlers: AskStreamHandlers = {},
+): Promise<AskResponse> {
+  const progress = progressOf(handlers.onStage, handlers.onText);
+  let answer = null as AskResponse | null;
+  const arrived: Partial<Record<House, SourceAnswer>> = {};
+
+  await readFrames(res, (frame) => {
+    progress(frame);
+    if (frame.event === 'answer') answer = frame.data as unknown as AskResponse;
+    if (frame.event === 'scai' || frame.event === 'oxford') {
+      const panel = panelOf(frame.event, frame.data);
+      if (panel) {
+        arrived[frame.event] = panel;
+        handlers.onPanel?.(panel);
+      }
+    }
+  });
+
+  if (answer) return answer;
+  if (!arrived.scai && !arrived.oxford) throw new ChatError('stream ended without an answer');
+
+  const asked = housesAsked(source);
+  const half = (house: House): SourceAnswer | null =>
+    asked.includes(house)
+      ? (arrived[house] ?? { source: house, ok: false, answer: '', error: null })
+      : null;
+  return { source, scai: half('scai'), oxford: half('oxford') };
+}
+
+/**
+ * One house's answer from its event. Taken either as the answer itself or
+ * wrapped under the house's name, so either spelling of the event reads the
+ * same.
+ */
+function panelOf(house: House, data: Record<string, unknown>): SourceAnswer | null {
+  const inner = data[house];
+  const body = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : data;
+  if (typeof body['ok'] !== 'boolean') return null;
+  return { ...(body as unknown as SourceAnswer), source: house };
+}
+
+/** Why `/ask` refused before answering. */
+async function askFailure(res: Response): Promise<Error> {
+  if (res.status === 503 || res.status === 502) {
+    // `detail.message` is written for a reader, so it is shown as written.
+    const body = (await res.json().catch(() => null)) as
+      | { detail?: { message?: string } }
+      | null;
+    const message = body?.detail?.message ?? `${res.status} ${res.statusText}`;
+    return res.status === 503 ? new SourceUnavailable(message) : new ChatError(message, 502);
+  }
+  return new ChatError(`${res.status} ${res.statusText}`, res.status);
+}
+
+/**
+ * The fixtures release SCAI first and Oxford well after, the way the service
+ * does, so the half-answered state is exercised offline.
+ */
+async function askStreamFixture(
+  req: AskRequest,
+  handlers: AskStreamHandlers,
+): Promise<AskResponse> {
+  const response = resolveAskFixture(req);
+
+  if (response.scai) {
+    await streamFixture(
+      { message: req.message, session_id: req.session_id },
+      handlers.onStage ?? (() => {}),
+      handlers.onText,
+    );
+    handlers.onPanel?.(response.scai);
+  }
+
+  if (response.oxford) {
+    await new Promise((resolve) => setTimeout(resolve, FIXTURE_LATENCY_MS));
+    handlers.onPanel?.(response.oxford);
+  }
+
+  return response;
 }
 
 /** The read-it-for-me view of the same question. Same request shape. */

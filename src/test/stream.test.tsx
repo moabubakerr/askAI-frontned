@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readEventStream, streamInit, ChatError } from '../api/client';
-import type { StreamStage } from '../api/types';
+import { readAskStream, readEventStream, streamInit, ChatError } from '../api/client';
+import type { SourceAnswer, StreamStage } from '../api/types';
 
 /**
  * The SSE reader, exercised on its own.
@@ -162,5 +162,85 @@ describe('the answer as it arrives', () => {
     );
 
     expect(answer.answer).toContain('185.17');
+  });
+});
+
+const SCAI: SourceAnswer = {
+  source: 'scai',
+  ok: true,
+  answer: 'Real GDP grew 2.1% in 2024.',
+  error: null,
+  message_id: 'm1',
+};
+
+const OXFORD: SourceAnswer = {
+  source: 'oxford',
+  ok: true,
+  answer: 'Qatar GDP grew 2.4% in 2024.',
+  error: null,
+  message_id: 'ox_1',
+};
+
+describe('the two-house stream', () => {
+  it('hands each house over as it lands, SCAI first', async () => {
+    const order: string[] = [];
+    const stages: StreamStage[] = [];
+    const texts: string[] = [];
+
+    const answer = await readAskStream(
+      streamOf(
+        frame('stage', { stage: 'understanding' }),
+        frame('delta', { text: 'Real GDP grew 2.1% in 2024.' }),
+        frame('scai', SCAI),
+        frame('oxford', OXFORD),
+        frame('answer', { source: 'combined', scai: SCAI, oxford: OXFORD }),
+      ),
+      'combined',
+      {
+        onStage: (s) => stages.push(s),
+        onText: (t) => texts.push(t),
+        onPanel: (p) => order.push(p.source),
+      },
+    );
+
+    // SCAI's progress is the same as on `/chat`.
+    expect(stages.map((s) => s.stage)).toEqual(['understanding']);
+    expect(texts).toEqual(['Real GDP grew 2.1% in 2024.']);
+    expect(order).toEqual(['scai', 'oxford']);
+    expect(answer.oxford?.answer).toContain('2.4%');
+  });
+
+  it('reads a house wrapped under its own name', async () => {
+    const panels: SourceAnswer[] = [];
+    await readAskStream(
+      streamOf(
+        frame('scai', { scai: SCAI }),
+        frame('answer', { source: 'scai', scai: SCAI, oxford: null }),
+      ),
+      'scai',
+      { onPanel: (p) => panels.push(p) },
+    );
+
+    expect(panels[0]?.answer).toBe(SCAI.answer);
+  });
+
+  it('keeps an answer that arrived when the stream closes early', async () => {
+    const answer = await readAskStream(streamOf(frame('scai', SCAI)), 'combined');
+
+    // SCAI's answer stays on screen; Oxford's half is marked as not answered.
+    expect(answer.scai?.answer).toBe(SCAI.answer);
+    expect(answer.oxford).toMatchObject({ source: 'oxford', ok: false });
+  });
+
+  it('treats a stream that delivered nothing as a failure', async () => {
+    await expect(
+      readAskStream(streamOf(frame('stage', { stage: 'understanding' })), 'combined'),
+    ).rejects.toBeInstanceOf(ChatError);
+  });
+
+  it('treats an error event as the failure it is', async () => {
+    await expect(
+      readAskStream(streamOf(frame('error', { message: 'both houses failed' })), 'combined'),
+    ).rejects.toThrow('both houses failed');
   });
 });

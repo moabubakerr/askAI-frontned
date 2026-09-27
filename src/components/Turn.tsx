@@ -121,15 +121,10 @@ export function Turn({ turn }: { turn: TurnModel }) {
         tabIndex={-1}
         aria-labelledby={`turn-${turn.index}-question`}
       >
-        {turn.status === 'loading' && turn.source !== 'scai' ? (
-          <div className={styles.waiting}>
-            <p className={styles.waitingWho}>
-              {t('panel.waiting', {
-                source: turn.source === 'combined' ? t('source.combined') : t('source.oxford'),
-              })}
-            </p>
-            <Loader label={t('turn.loading')} />
-          </div>
+        {/* Two houses, two panels, never merged — each filled in as its own
+            house answers. */}
+        {turn.source !== 'scai' && (turn.status === 'loading' || (turn.status === 'ready' && turn.ask)) ? (
+          <SourcePanels turn={turn} scaiCaption={stageCaption(turn.stage, t)} />
         ) : null}
 
         {turn.status === 'loading' && turn.source === 'scai' ? (
@@ -160,11 +155,6 @@ export function Turn({ turn }: { turn: TurnModel }) {
             reader knows where the figures came from before reading them. */}
         {turn.status === 'ready' && turn.response ? (
           <span className={styles.source}>{t('source.scai')}</span>
-        ) : null}
-
-        {/* Two houses, two panels, never merged. */}
-        {turn.status === 'ready' && turn.ask ? (
-          <SourcePanels turn={turn} response={turn.ask} />
         ) : null}
 
         {turn.status === 'ready' && turn.response ? (

@@ -831,9 +831,12 @@ export interface AskResponse {
   oxford: SourceAnswer | null;
 }
 
-/** The panels to render, in order, skipping the half that was not asked for. */
-export function panelsOf(response: AskResponse): SourceAnswer[] {
-  return [response.scai, response.oxford].filter((p): p is SourceAnswer => p !== null);
+/** One of the two houses that can answer. */
+export type House = 'scai' | 'oxford';
+
+/** The houses a source asks, in the order their panels are shown. */
+export function housesAsked(source: Source): House[] {
+  return source === 'combined' ? ['scai', 'oxford'] : [source];
 }
 
 /** True where the question leaves the premises. */

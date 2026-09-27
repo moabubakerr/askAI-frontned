@@ -1,27 +1,72 @@
-import { panelsOf, replyDir, type AskResponse, type SourceAnswer } from '../api/types';
+import { housesAsked, replyDir, type House, type SourceAnswer } from '../api/types';
 import { ProseText } from '../i18n/ProseText';
 import { useI18n } from '../i18n/useI18n';
 import { useConversation, type Turn } from '../state/useConversation';
 import { Feedback } from './Feedback';
+import { Loader } from './Loader';
 import styles from './SourcePanels.module.css';
 
 /**
  * Two houses answering the same question.
  *
- * They are rendered side by side and never merged. The response does carry a
- * pre-joined `answer` string, and it is deliberately unused: splitting it back
- * apart would be reassembling what the API took care to separate, and the
- * reader needs to see who said what. Expect the two to disagree — that is the
- * point of asking both.
+ * They are rendered one above the other and never merged. The response does
+ * carry a pre-joined `answer` string, and it is deliberately unused: splitting
+ * it back apart would be reassembling what the API took care to separate, and
+ * the reader needs to see who said what. Expect the two to disagree — that is
+ * the point of asking both.
+ *
+ * Each panel fills in when its own house answers, so SCAI is read while
+ * Oxford is still working. A house still working holds its place, so nothing
+ * moves when it lands.
  */
-export function SourcePanels({ turn, response }: { turn: Turn; response: AskResponse }) {
-  const panels = panelsOf(response);
+export function SourcePanels({ turn, scaiCaption }: { turn: Turn; scaiCaption?: string }) {
+  const loading = turn.status === 'loading';
+  const slots = housesAsked(turn.source)
+    .map((house) => ({ house, panel: turn.ask?.[house] ?? null }))
+    .filter((slot) => slot.panel !== null || loading);
 
   return (
-    <div className={panels.length > 1 ? `${styles.panels} ${styles.pair}` : styles.panels}>
-      {panels.map((panel) => (
-        <SourcePanel key={panel.source} turn={turn} panel={panel} />
-      ))}
+    <div className={slots.length > 1 ? `${styles.panels} ${styles.pair}` : styles.panels}>
+      {slots.map(({ house, panel }) =>
+        panel ? (
+          <SourcePanel key={house} turn={turn} panel={panel} />
+        ) : (
+          <PendingPanel
+            key={house}
+            turn={turn}
+            house={house}
+            caption={house === 'scai' ? scaiCaption : undefined}
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
+/**
+ * A house that has not answered yet. Not an `article`: there is no answer in
+ * it to read.
+ */
+function PendingPanel({ turn, house, caption }: { turn: Turn; house: House; caption?: string }) {
+  const { t } = useI18n();
+  const name = t(`source.${house}`);
+  // SCAI releases its text as it goes, the same as on `/chat`. Provisional:
+  // the panel replaces it wholesale.
+  const draft = house === 'scai' ? turn.streamedText : '';
+
+  return (
+    <div className={styles.panel} data-source={house} data-pending="true" aria-busy="true">
+      <header className={styles.head}>
+        <span className={styles.name}>{name}</span>
+      </header>
+
+      {draft ? (
+        <div className={styles.prose} dir={replyDir(draft)}>
+          <ProseText text={draft} />
+        </div>
+      ) : null}
+
+      <Loader label={t('panel.waiting', { source: name })} caption={caption} />
     </div>
   );
 }
@@ -54,9 +99,9 @@ function SourcePanel({ turn, panel }: { turn: Turn; panel: SourceAnswer }) {
         <p className={styles.tools}>{t('panel.tools', { tools: panel.tools_used.join(', ') })}</p>
       ) : null}
 
-      {/* Each half is rated on its own id — comparing the two is the point of
-          the trial, and per-source ratings are the signal it produces. */}
-      {panel.ok && panel.message_id ? (
+      {/* Only SCAI's half is rated, on its own id. Oxford's answer is not
+          ours to rate. */}
+      {panel.ok && panel.message_id && panel.source !== 'oxford' ? (
         <Feedback turn={turn} messageId={panel.message_id} />
       ) : null}
     </article>
