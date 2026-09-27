@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/useI18n';
 import { replyDir } from '../api/types';
 import { useConversation, type Turn as TurnModel } from '../state/useConversation';
 import { AnswerCard } from './AnswerCard';
+import { FollowUps } from './FollowUps';
 import { SourcePanels } from './SourcePanels';
 import { Loader } from './Loader';
 import styles from './Turn.module.css';
@@ -163,6 +164,12 @@ export function Turn({ turn }: { turn: TurnModel }) {
             response={turn.response}
             onAsk={(question) => ask(question, lang)}
           />
+        ) : null}
+
+        {/* Suggestions arrive in their own event after the answer, and are
+            sent word for word when one is chosen. */}
+        {turn.status === 'ready' ? (
+          <FollowUps questions={turn.followUps} onAsk={(question) => ask(question, lang)} />
         ) : null}
       </div>
 

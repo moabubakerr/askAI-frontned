@@ -44,6 +44,14 @@ export interface ChatResponse {
    * about, so it is kept with the message rather than derived from anything.
    */
   message_id?: string;
+  /**
+   * Up to three questions the reader might ask next, in the answer's language.
+   *
+   * Often empty on purpose — after a greeting, a refusal, a clarifying question
+   * or an answer that closes the subject — so an empty list renders nothing at
+   * all rather than an empty box.
+   */
+  follow_ups?: string[];
   /** User-facing prose. Always present. Includes its own `Sources:` footer. */
   answer: string;
   facts_payload: FactsPayload;
@@ -812,6 +820,8 @@ export interface SourceAnswer {
   verified?: boolean;
   /** SCAI only. */
   readable?: boolean;
+  /** Up to three questions to ask next. Often empty on purpose. */
+  follow_ups?: string[];
   facts_payload?: FactsPayload;
   chart?: ChartSpec | null;
   /** Oxford only. */
@@ -917,6 +927,12 @@ export function moveTone(
   if (polarity === 'Increase') return rising ? 'good' : 'bad';
   if (polarity === 'Decrease') return rising ? 'bad' : 'good';
   return rising ? 'up' : 'down';
+}
+
+/** The suggestions, cleaned of anything that is not a question to send. */
+export function followUpsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
 /** Exhaustiveness guard. */

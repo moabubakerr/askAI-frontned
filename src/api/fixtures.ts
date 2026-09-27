@@ -45,6 +45,18 @@ function sourcesFooter(indicator: string, period: string): string {
  * `readable` is true only where the answer holds an actual reading — a value at
  * a period. The service decides it; the client never infers it.
  */
+/**
+ * What the service suggests after an answer that stands on figures.
+ *
+ * In the answer's own language, because the reader will send one back
+ * unchanged. A refusal or a greeting gets none of these on purpose.
+ */
+function suggestions(answer: string): string[] {
+  return /[\u0600-\u06FF]/.test(answer)
+    ? ['كيف تغيّر هذا خلال العام الماضي؟', 'كيف يقارن ذلك بالتضخم؟']
+    : ['How has this changed over the past year?', 'How does that compare with inflation?'];
+}
+
 function found(
   answer: string,
   facts: Facts,
@@ -60,6 +72,7 @@ function found(
     chart,
     verified,
     readable,
+    follow_ups: suggestions(answer),
   };
 }
 
@@ -940,6 +953,7 @@ export function resolveAskFixture(req: AskRequest): AskResponse {
           readable: scaiAnswer.readable,
           facts_payload: scaiAnswer.facts_payload,
           chart: scaiAnswer.chart,
+          follow_ups: scaiAnswer.follow_ups,
         };
 
   // A question naming a year Oxford has nothing for: one half fails, the other

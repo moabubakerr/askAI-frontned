@@ -34,7 +34,7 @@ import type {
   Source,
   SourceAnswer,
 } from './types';
-import { housesAsked } from './types';
+import { followUpsOf, housesAsked } from './types';
 
 const USE_FIXTURES = import.meta.env.VITE_USE_FIXTURES === 'true';
 
@@ -139,8 +139,9 @@ export async function chatStream(
   req: ChatRequest,
   onStage: (stage: StreamStage) => void,
   onText?: (text: string) => void,
+  onFollowUps?: (followUps: string[]) => void,
 ): Promise<ChatResponse> {
-  if (USE_FIXTURES) return streamFixture(req, onStage, onText);
+  if (USE_FIXTURES) return streamFixture(req, onStage, onText, onFollowUps);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -148,7 +149,7 @@ export async function chatStream(
   try {
     const res = await fetch('/api/chat', streamInit(req, controller.signal));
     if (!res.ok) throw new ChatError(`${res.status} ${res.statusText}`, res.status);
-    return await readEventStream(res, onStage, onText);
+    return await readEventStream(res, onStage, onText, onFollowUps);
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') {
       throw new ChatError('timeout');
@@ -188,12 +189,20 @@ export async function readEventStream(
    * caller only ever holds one string, and a `replace` arrives as an empty one.
    */
   onText?: (text: string) => void,
+  /**
+   * Suggestions for the next question. They arrive in their own event after the
+   * answer, so they never hold it up — and often do not arrive at all.
+   */
+  onFollowUps?: (followUps: string[]) => void,
 ): Promise<ChatResponse> {
   const progress = progressOf(onStage, onText);
   let answer = null as ChatResponse | null;
 
   await readFrames(res, (frame) => {
     progress(frame);
+    if (frame.event === 'follow_ups') {
+      onFollowUps?.(followUpsOf((frame.data as FollowUpsEvent).follow_ups));
+    }
     if (frame.event === 'answer') answer = frame.data as unknown as ChatResponse;
   });
 
@@ -310,6 +319,7 @@ async function streamFixture(
   req: ChatRequest,
   onStage: (stage: StreamStage) => void,
   onText?: (text: string) => void,
+  onFollowUps?: (followUps: string[]) => void,
 ): Promise<ChatResponse> {
   const answer = resolveFixture(req);
   const stages: StreamStage[] = [
@@ -334,6 +344,8 @@ async function streamFixture(
     }
   }
 
+  // Its own event, after the answer, exactly as the service sends it.
+  onFollowUps?.(followUpsOf(answer.follow_ups));
   return answer;
 }
 
@@ -384,6 +396,13 @@ export async function ask(req: AskRequest): Promise<AskResponse> {
   }
 }
 
+/** The suggestions event, which follows the answer rather than holding it up. */
+export interface FollowUpsEvent {
+  message_id?: string;
+  source?: string;
+  follow_ups?: string[];
+}
+
 export interface AskStreamHandlers {
   /** SCAI's stages, exactly as `/chat` sends them. */
   onStage?: (stage: StreamStage) => void;
@@ -391,6 +410,8 @@ export interface AskStreamHandlers {
   onText?: (text: string) => void;
   /** One house's answer, as soon as that house has finished. */
   onPanel?: (panel: SourceAnswer) => void;
+  /** Suggestions for the next question, once the answer is out. */
+  onFollowUps?: (followUps: string[]) => void;
 }
 
 /**
@@ -448,6 +469,9 @@ export async function readAskStream(
   await readFrames(res, (frame) => {
     progress(frame);
     if (frame.event === 'answer') answer = frame.data as unknown as AskResponse;
+    if (frame.event === 'follow_ups') {
+      handlers.onFollowUps?.(followUpsOf((frame.data as FollowUpsEvent).follow_ups));
+    }
     if (frame.event === 'scai' || frame.event === 'oxford') {
       const panel = panelOf(frame.event, frame.data);
       if (panel) {
@@ -510,6 +534,7 @@ async function askStreamFixture(
       handlers.onText,
     );
     handlers.onPanel?.(response.scai);
+    handlers.onFollowUps?.(followUpsOf(response.scai.follow_ups));
   }
 
   if (response.oxford) {

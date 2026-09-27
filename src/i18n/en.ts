@@ -27,6 +27,7 @@ export const en = {
   'stage.retrieving': 'Retrieving the data',
   'stage.composing': 'Composing the answer',
   'stage.verifying': 'Checking the figures',
+  'followups.title': 'You might also ask',
   'turn.jump': 'Jump to answer',
   'turn.retry': 'Ask again',
 

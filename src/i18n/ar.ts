@@ -29,6 +29,7 @@ export const ar: Dict = {
   'stage.retrieving': 'جلب البيانات',
   'stage.composing': 'صياغة الإجابة',
   'stage.verifying': 'التحقق من الأرقام',
+  'followups.title': 'قد تسأل أيضًا',
   'turn.jump': 'انتقل إلى الإجابة',
   'turn.retry': 'اسأل مرة أخرى',
 

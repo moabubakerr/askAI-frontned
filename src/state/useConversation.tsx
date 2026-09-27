@@ -67,6 +67,13 @@ export interface Turn {
    * empties this because everything drawn so far turned out to be wrong.
    */
   streamedText: string;
+  /**
+   * Up to three questions to ask next, in the answer's language.
+   *
+   * Often empty on purpose — after a greeting, a refusal or an answer that
+   * closes the subject — and empty is rendered as nothing at all.
+   */
+  followUps: string[];
   /** The read-it-for-me view of this same question, once asked for. */
   read: ReadResponse | null;
   readStatus: 'idle' | 'loading' | 'ready' | 'error';
@@ -190,6 +197,7 @@ function useConversationStore(): ConversationStore {
           {
             onStage: (stage) => patchTurn(index, { stage }),
             onText: (streamedText) => patchTurn(index, { streamedText }),
+            onFollowUps: (followUps) => patchTurn(index, { followUps }),
             onPanel: (panel) => {
               partial =
                 panel.source === 'oxford' ? { ...partial, oxford: panel } : { ...partial, scai: panel };
@@ -235,6 +243,7 @@ function useConversationStore(): ConversationStore {
         request,
         (stage) => patchTurn(index, { stage }),
         (streamedText) => patchTurn(index, { streamedText }),
+        (followUps) => patchTurn(index, { followUps }),
       ).then(
         (response) => {
           if (response.verified === false) {
@@ -288,6 +297,7 @@ function useConversationStore(): ConversationStore {
           timedOut: false,
           stage: null,
           streamedText: '',
+          followUps: [],
           read: null,
           readStatus: 'idle',
           feedback: {},
@@ -309,6 +319,7 @@ function useConversationStore(): ConversationStore {
         timedOut: false,
         stage: null,
         streamedText: '',
+        followUps: [],
         ask: null,
         lang,
       });
