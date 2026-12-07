@@ -35,6 +35,13 @@ COPY . .
 # — .dockerignore keeps those out of the context, and this is the belt.
 ENV VITE_USE_FIXTURES=false
 
+# 'true' shows the KAP trace (agents, link to the run in the KAP console) under
+# answers the KAP platform produced. Internal builds only; off by default, so a
+# client build never links to a console its readers cannot open. Read at build
+# time, so it is a build argument (docker-compose.frontend.yml passes it).
+ARG VITE_SHOW_KAP_TRACE=false
+ENV VITE_SHOW_KAP_TRACE=$VITE_SHOW_KAP_TRACE
+
 # `npm run build` type-checks first, so a type error fails the image build
 # rather than shipping. Fonts and every other asset are fetched here, at build
 # time: the runtime image needs no network access of its own.

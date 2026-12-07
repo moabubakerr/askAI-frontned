@@ -1,6 +1,11 @@
 services:
   askai-web:
-    build: .
+    build:
+      context: .
+      args:
+        # 'true' for team/demo builds: shows which KAP run wrote each answer.
+        # Leave unset for client builds.
+        VITE_SHOW_KAP_TRACE: ${VITE_SHOW_KAP_TRACE:-false}
     image: askai-web:latest
     container_name: askai-web
     restart: unless-stopped
