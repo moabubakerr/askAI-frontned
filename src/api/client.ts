@@ -48,17 +48,20 @@ const FIXTURE_LATENCY_MS = Number(import.meta.env.VITE_FIXTURE_LATENCY ?? 2500);
 
 /**
  * The first request after a service restart embeds the indicator catalog and
- * takes ~10s; later ones take 2–12s. A short timeout would cut off perfectly
- * good answers, so this is deliberately generous.
+ * takes ~10s; later ones take 2–12s. When the KAP platform answers
+ * (ASKAI_ENGINE=kap), a trend reads one period per tool call and takes ~2
+ * minutes, and the service waits for KAP up to KAP_TIMEOUT_S (300s on the test
+ * stand). This sits above that, so the client is never the one to cut a good
+ * answer short.
  */
-const TIMEOUT_MS = 200_000;
+export const TIMEOUT_MS = 330_000;
 
 /**
- * `/ask` reaches Oxford Economics, which takes ~20s cold, and the server gives
- * up at 120s. This sits above that, so the client is never the one to cut a
- * good answer short.
+ * `/ask` reaches Oxford Economics, which takes ~20s cold, and SCAI's half may
+ * be a KAP run with the same ~2-minute trends as `/chat`. Same limit, for the
+ * same reason.
  */
-const ASK_TIMEOUT_MS = 130_000;
+export const ASK_TIMEOUT_MS = 330_000;
 
 /**
  * The reader asked a house this deployment cannot reach.

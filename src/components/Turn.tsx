@@ -39,9 +39,31 @@ function stageCaption(
   return t(key) === key ? stage.stage : t(key);
 }
 
+/**
+ * After this long the stage caption gives way to one that says the wait is
+ * expected. Most answers arrive well inside it; a trend from the KAP platform
+ * reads one period at a time and takes ~2 minutes, and a spinner that long
+ * with "Retrieving the data" under it looks stuck.
+ */
+export const SLOW_AFTER_MS = 20_000;
+
+/** True once `active` has stayed true for `afterMs`. */
+function useSlow(active: boolean, afterMs = SLOW_AFTER_MS): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!active) return;
+    const timer = setTimeout(() => setSlow(true), afterMs);
+    return () => clearTimeout(timer);
+  }, [active, afterMs]);
+  return slow;
+}
+
 export function Turn({ turn }: { turn: TurnModel }) {
   const { t, lang } = useI18n();
   const { ask, retry } = useConversation();
+  const slow = useSlow(turn.status === 'loading');
+  const caption = slow ? t('turn.slow') : stageCaption(turn.stage, t);
 
   const answerRef = useRef<HTMLDivElement>(null);
   const [jumpVisible, setJumpVisible] = useState(false);
@@ -125,7 +147,7 @@ export function Turn({ turn }: { turn: TurnModel }) {
         {/* Two houses, two panels, never merged — each filled in as its own
             house answers. */}
         {turn.source !== 'scai' && (turn.status === 'loading' || (turn.status === 'ready' && turn.ask)) ? (
-          <SourcePanels turn={turn} scaiCaption={stageCaption(turn.stage, t)} />
+          <SourcePanels turn={turn} scaiCaption={caption} />
         ) : null}
 
         {turn.status === 'loading' && turn.source === 'scai' ? (
@@ -137,7 +159,7 @@ export function Turn({ turn }: { turn: TurnModel }) {
                 <ProseText text={turn.streamedText} />
               </div>
             ) : null}
-            <Loader label={t('turn.loading')} caption={stageCaption(turn.stage, t)} />
+            <Loader label={t('turn.loading')} caption={caption} />
           </div>
         ) : null}
 

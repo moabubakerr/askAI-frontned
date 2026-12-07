@@ -12,6 +12,12 @@ interface ImportMetaEnv {
   readonly VITE_USE_FIXTURES?: string;
   /** Milliseconds a fixture answer waits. The tests set 0. */
   readonly VITE_FIXTURE_LATENCY?: string;
+  /**
+   * 'true' shows, under each answer the KAP platform produced, the agents that
+   * wrote it and a link to its run in the KAP console. For the team and demos;
+   * leave unset for client builds.
+   */
+  readonly VITE_SHOW_KAP_TRACE?: string;
 }
 
 interface ImportMeta {

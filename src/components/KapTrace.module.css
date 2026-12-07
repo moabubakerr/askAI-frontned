@@ -1,0 +1,58 @@
+/* Internal provenance: quiet, under the answer, never competing with it. */
+.trace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--hairline);
+  font-size: var(--fs-eyebrow);
+  color: var(--ink-faint);
+}
+
+.label {
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+}
+
+.agents {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.agent {
+  padding: 1px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
+}
+
+.check {
+  color: var(--ink-muted);
+}
+
+.run {
+  font-family: var(--font-mono, monospace);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  color: var(--blue-800);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: none;
+  border-radius: var(--radius);
+  box-shadow: var(--focus-ring);
+}

@@ -192,6 +192,7 @@ export interface FactsFound {
   facts: Facts;
   citations: Citation[];
   chart?: ChartSpec | null;
+  kap?: KapRun;
 }
 
 /** No data, ambiguous, or out of scope — with the honest reason. */
@@ -202,6 +203,32 @@ export interface FactsMissing {
   facts?: Facts;
   citations?: Citation[];
   chart?: ChartSpec | null;
+  kap?: KapRun;
+}
+
+/**
+ * Present when the KAP platform answered (the service's ASKAI_ENGINE=kap): the
+ * workflow run that produced the answer, which can be opened in the KAP
+ * console with every step and tool call traced.
+ */
+export interface KapRun {
+  run_id?: string | null;
+  workflow_id?: string | null;
+  /** The run's page in the KAP console; absent when the service has no console URL. */
+  trace_url?: string | null;
+  /** The agents whose text is the answer, e.g. "askai_data_agent". */
+  answered_by?: string[];
+  /** null when the workflow has no numeric check. */
+  verified?: boolean | null;
+}
+
+/**
+ * Whether answers show which KAP run produced them. Internal: the trace is a
+ * link into the KAP console, which readers outside the team cannot open, so it
+ * is off unless the build sets VITE_SHOW_KAP_TRACE=true.
+ */
+export function showKapTrace(): boolean {
+  return import.meta.env.VITE_SHOW_KAP_TRACE === 'true';
 }
 
 export interface Citation {

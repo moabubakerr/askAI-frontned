@@ -63,10 +63,12 @@ server {
         # An answer takes 2–12s, and ~10s on the first request after a restart
         # while the indicator catalog is embedded. There is no streaming, so the
         # whole wait happens on this one request: a short read timeout would cut
-        # off perfectly good answers.
+        # off perfectly good answers. When the KAP platform answers, a trend takes
+        # ~2 minutes and the API waits for KAP up to 300s, so this sits above that
+        # (and matches the client's own limit, TIMEOUT_MS in src/api/client.ts).
         proxy_connect_timeout 10s;
-        proxy_send_timeout 120s;
-        proxy_read_timeout 120s;
+        proxy_send_timeout 330s;
+        proxy_read_timeout 330s;
     }
 
     # ---- the app ----------------------------------------------------------

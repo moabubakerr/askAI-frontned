@@ -19,6 +19,7 @@ import { useConversation, type Turn } from '../state/useConversation';
 import { Chart } from './Chart/Chart';
 import { Citations } from './Citations';
 import { FactsPanel } from './FactsPanel';
+import { KapTrace } from './KapTrace';
 import { Feedback } from './Feedback';
 import { Loader } from './Loader';
 import { ReadPanel } from './ReadPanel';
@@ -177,6 +178,9 @@ export function AnswerCard({ turn, response, onAsk }: Props) {
       ) : null}
 
       {showCitations && explore ? <Citations items={citations} /> : null}
+
+      {/* Which KAP run wrote this — internal builds only (VITE_SHOW_KAP_TRACE). */}
+      <KapTrace kap={payload.kap} />
 
       {/* Independent of `readable`: a refusal or a greeting is often the answer
           most worth flagging. */}
