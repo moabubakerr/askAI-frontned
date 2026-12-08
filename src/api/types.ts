@@ -218,6 +218,8 @@ export interface KapRun {
   trace_url?: string | null;
   /** The agents whose text is the answer, e.g. "askai_data_agent". */
   answered_by?: string[];
+  /** Every agent the run went through, in order (data, then composer, …). Shown in preference to answered_by. */
+  agents?: string[];
   /** null when the workflow has no numeric check. */
   verified?: boolean | null;
 }

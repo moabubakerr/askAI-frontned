@@ -19,7 +19,9 @@ export function agentLabel(name: string): string {
 export function KapTrace({ kap }: { kap: KapRun | undefined }) {
   const { t } = useI18n();
   if (!kap || !showKapTrace()) return null;
-  const agents = (kap.answered_by ?? []).filter(Boolean);
+  // Every agent of the run when the service says (the data agent fetched what the composer wrote
+  // up); only the writers otherwise.
+  const agents = (kap.agents?.length ? kap.agents : kap.answered_by ?? []).filter(Boolean);
 
   return (
     <p className={styles.trace} data-testid="kap-trace">
