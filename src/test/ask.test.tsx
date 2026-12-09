@@ -30,6 +30,18 @@ afterEach(() => {
 });
 
 describe('asking two houses', () => {
+  it('shows no Oxford panel when the workflow skipped Oxford (a greeting)', async () => {
+    const scai: SourceAnswer = { source: 'scai', ok: true, answer: 'Hello! I am ASK AI.', error: null, message_id: 'm-scai', verified: false };
+    const oxford: SourceAnswer = { source: 'oxford', ok: false, answer: '', error: 'Oxford Economics answers questions about the economy, not greetings.', skipped: true };
+    const both = { source: 'combined' as const, message_id: 'm-scai', scai, oxford };
+    vi.spyOn(client, 'askStream').mockResolvedValue(both);
+    vi.spyOn(client, 'ask').mockResolvedValue(both);
+    await askBoth('hello');
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
+    expect(screen.getByRole('article')).toHaveAttribute('data-source', 'scai');
+    expect(screen.queryByText(/not greetings/)).toBeNull();
+  });
+
   it('links both halves of a KAP run to the run when the trace is on', async () => {
     vi.stubEnv('VITE_SHOW_KAP_TRACE', 'true');
     const kap = { run_id: 'r9', workflow_id: 'askai_combined', trace_url: 'http://localhost:17100/p/sceai/workflows/askai_combined?run=r9', verified: true };

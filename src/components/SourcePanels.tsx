@@ -22,9 +22,10 @@ import styles from './SourcePanels.module.css';
  */
 export function SourcePanels({ turn, scaiCaption }: { turn: Turn; scaiCaption?: string }) {
   const loading = turn.status === 'loading';
+  // A house the workflow left out on purpose (Oxford for a greeting) has no panel at all.
   const slots = housesAsked(turn.source)
     .map((house) => ({ house, panel: turn.ask?.[house] ?? null }))
-    .filter((slot) => slot.panel !== null || loading);
+    .filter((slot) => (slot.panel !== null && !slot.panel.skipped) || (slot.panel === null && loading));
 
   return (
     <div className={slots.length > 1 ? `${styles.panels} ${styles.pair}` : styles.panels}>

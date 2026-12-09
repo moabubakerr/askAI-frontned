@@ -838,6 +838,8 @@ export interface SourceAnswer {
   answer: string;
   /** A string when `ok` is false; that panel shows this in place of an answer. */
   error: string | null;
+  /** The workflow left this house out on purpose (Oxford is not asked a greeting): no panel. */
+  skipped?: boolean;
   latency_ms?: number;
   /** Rate this half on its own. */
   message_id?: string;
