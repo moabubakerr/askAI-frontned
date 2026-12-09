@@ -3,6 +3,7 @@ import { ProseText } from '../i18n/ProseText';
 import { useI18n } from '../i18n/useI18n';
 import { useConversation, type Turn } from '../state/useConversation';
 import { Feedback } from './Feedback';
+import { KapTrace } from './KapTrace';
 import { Loader } from './Loader';
 import styles from './SourcePanels.module.css';
 
@@ -98,6 +99,10 @@ function SourcePanel({ turn, panel }: { turn: Turn; panel: SourceAnswer }) {
       {panel.tools_used && panel.tools_used.length > 0 && lens === 'explore' ? (
         <p className={styles.tools}>{t('panel.tools', { tools: panel.tools_used.join(', ') })}</p>
       ) : null}
+
+      {/* Which KAP run produced this half (internal, VITE_SHOW_KAP_TRACE): both halves of a
+          combined answer come from the one run, so each panel links to it. */}
+      {panel.ok ? <KapTrace kap={panel.facts_payload?.kap} /> : null}
 
       {/* Only SCAI's half is rated, on its own id. Oxford's answer is not
           ours to rate. */}

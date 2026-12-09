@@ -24,9 +24,28 @@ async function askBoth(question: string, option: string | RegExp = /Combined/) {
   return user;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('asking two houses', () => {
+  it('links both halves of a KAP run to the run when the trace is on', async () => {
+    vi.stubEnv('VITE_SHOW_KAP_TRACE', 'true');
+    const kap = { run_id: 'r9', workflow_id: 'askai_combined', trace_url: 'http://localhost:17100/p/sceai/workflows/askai_combined?run=r9', verified: true };
+    const half = (source: string, answer: string, answered_by: string[]): SourceAnswer => ({
+      source, ok: true, answer, error: null, message_id: `m-${source}`, verified: source === 'scai', facts_payload: { ok: true, facts: {}, citations: [], kap: { ...kap, answered_by } } as SourceAnswer['facts_payload'],
+    });
+    const both = { source: 'combined' as const, message_id: 'm-scai', scai: half('scai', 'SCEAI: 2.03%.', ['Composer_Agent']), oxford: half('oxford', 'Oxford: 2.4%.', ['Oxford_Economics_Connector']) };
+    vi.spyOn(client, 'askStream').mockResolvedValue(both);
+    vi.spyOn(client, 'ask').mockResolvedValue(both);
+    await askBoth('What was GDP growth in 2024?');
+    const panels = await bothPanels();
+    for (const panel of panels) {
+      expect(within(panel as HTMLElement).getByRole('link', { name: /Open the run in KAP/ })).toHaveAttribute('href', kap.trace_url);
+    }
+  });
+
   it('renders two panels and never merges them', async () => {
     await askBoth('What was GDP growth in 2024?');
     const panels = await bothPanels();
