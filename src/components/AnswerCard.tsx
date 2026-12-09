@@ -128,8 +128,11 @@ export function AnswerCard({ turn, response, onAsk }: Props) {
       {found ? <FactsPanel facts={payload.facts} hasChart={chart !== null} /> : null}
 
       {/* Not found is a legitimate answer, so it gets no error styling — but an
-          ambiguous match carries its candidates, and those become one click. */}
-      {!found ? <Choices facts={payload.facts} onAsk={onAsk} /> : null}
+          ambiguous match carries its candidates, and those become one click.
+          With the KAP engine the candidates come WITH an answer: the platform's
+          "Did you mean?" step answers for the likeliest indicator and names the
+          others, so the chips are shown whether the answer was found or not. */}
+      <Choices facts={payload.facts} onAsk={onAsk} />
 
       {chart && explore ? <Chart spec={chart} /> : null}
 
