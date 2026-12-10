@@ -75,10 +75,12 @@ export function ReadPanel({ read }: { read: ReadResponse }) {
           <div className={styles.narrationText} dir={replyDir(read.narration)}>
             <ProseText text={read.narration} />
           </div>
-          {/* Travels with the narration, always. */}
-          <p className={styles.disclaimer} dir={replyDir(read.disclaimer)}>
-            {read.disclaimer ?? t('read.disclaimerFallback')}
-          </p>
+          {/* Travels with the narration when the service sends one (the KAP engine sends none: user decision, 10 Dec 2026). */}
+          {read.disclaimer ? (
+            <p className={styles.disclaimer} dir={replyDir(read.disclaimer)}>
+              {read.disclaimer}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
